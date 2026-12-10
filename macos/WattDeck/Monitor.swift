@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import IOKit.ps
+import IOKit
 
 struct BatteryReading: Decodable {
     let Charging: Bool
@@ -10,6 +11,9 @@ struct BatteryReading: Decodable {
     let CycleCount: Int
     let DesignCapacity: Int
     let MaxCapacity: Int
+    let InputVoltage: Double
+    let InputAmperage: Double
+    var inputWatts: Double? { InputVoltage > 0 ? InputVoltage * InputAmperage : nil }
     var watts: Double? { Voltage > 0 ? Voltage * Amperage : nil }
 }
 
@@ -25,6 +29,21 @@ struct Reading: Decodable {
     let plugged: Bool?
     let previous: PreviousSettings?
     let configError: Bool
+    let control: ControlStatus?
+    var temperature: Double?
+    var rawPercent: Int?
+    var remainingMinutes: Int?
+    var hardwarePercent: Int? { rawPercent }
+
+    var supply: SupplyState {
+        if battery.Charging { return .charging }
+        if let watts = battery.watts, watts < -0.1 {
+            switch plugged { case true: return .wiredDrain; case false: return .battery; default: return .unknown }
+        }
+        if plugged == true { return .holding }
+        if plugged == false { return .battery }
+        return .unknown
+    }
 
     var state: String {
         if battery.Charging { return "正在充电" }
@@ -42,6 +61,22 @@ struct Reading: Decodable {
         probe.waitUntilExit()
         guard probe.terminationStatus == 0 else { throw MonitorError.unavailable }
         var reading = try JSONDecoder().decode(Self.self, from: bytes)
+        let entry = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        if entry != 0 {
+            defer { IOObjectRelease(entry) }
+            func number(_ name: String) -> Double? {
+                (IORegistryEntryCreateCFProperty(entry, name as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber)?.doubleValue
+            }
+            let details = IORegistryEntryCreateCFProperty(entry, "BatteryData" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any]
+            let remaining = number("AppleRawCurrentCapacity") ?? (details?["RemainingCapacity"] as? NSNumber)?.doubleValue
+            let full = number("AppleRawMaxCapacity") ?? (details?["FullChargeCapacity"] as? NSNumber)?.doubleValue
+            if let remaining, let full, full > 0, (0...full).contains(remaining) {
+                reading.rawPercent = Int((100 * remaining / full).rounded())
+            }
+            if reading.temperature == nil, let centi = number("Temperature"), (1...8000).contains(centi) {
+                reading.temperature = centi / 100
+            }
+        }
         // Prefer the same displayed percentage as the macOS battery menu.
         if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
            let sources = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] {
@@ -52,6 +87,8 @@ struct Reading: Decodable {
                       let maximum = values[kIOPSMaxCapacityKey] as? Int,
                       maximum > 0, (0...maximum).contains(current) else { continue }
                 reading.percent = Int((Double(current) * 100 / Double(maximum)).rounded())
+                let key = reading.battery.Charging ? kIOPSTimeToFullChargeKey : kIOPSTimeToEmptyKey
+                if let minutes = values[key] as? Int, minutes > 0 { reading.remainingMinutes = minutes }
                 break
             }
         }
@@ -68,6 +105,9 @@ struct Sample: Codable, Identifiable {
     let time: Date
     let level: Int?
     let watts: Double?
+    var temperature: Double?
+    var capacity: Int?
+    var cycles: Int?
     var id: Date { time }
 }
 
@@ -128,10 +168,59 @@ final class Monitor: ObservableObject {
     private var timer: Timer?
     private var journalDay: Int?
     private let journal = Journal()
+    @Published var actionMessage: String?
+    @Published var applying = false
+    @Published var requestedPage: String?
+    @Published var sleepHold: Process?
+    func toggleSleepHold() {
+        if let p = sleepHold, p.isRunning { p.terminate(); sleepHold = nil; return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate")
+        p.arguments = ["-i","-w",String(ProcessInfo.processInfo.processIdentifier),"-t","1800"]
+        p.terminationHandler = { [weak self] process in
+            Task { @MainActor in if self?.sleepHold === process { self?.sleepHold = nil } }
+        }
+        do { try p.run(); sleepHold = p } catch { actionMessage = error.localizedDescription }
+    }
+    private var powerSource: CFRunLoopSource?
+
+    func apply(_ arguments: [String]) {
+        guard !applying else { return }
+        applying = true
+        actionMessage = nil
+        Task {
+            do {
+                _ = try await Task.detached { try SystemCommand.run(ControlStatus.engine, arguments) }.value
+                actionMessage = "后台已接受操作。"
+            } catch { actionMessage = error.localizedDescription }
+            applying = false
+            refresh()
+        }
+    }
+    func openInstaller(_ action: String) {
+        guard let url = Bundle.main.url(forResource: action, withExtension: "pkg"), NSWorkspace.shared.open(url) else {
+            actionMessage = "系统安装器未能打开。"
+            return
+        }
+        actionMessage = action == "install" ? "请在系统安装器中完成授权。启动后将自动读取新后台。" : "请在系统安装器中确认交还控制。"
+    }
 
     init() {
         refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+        powerSource = IOPSNotificationCreateRunLoopSource({ context in
+            guard let context else { return }
+            let owner = Unmanaged<Monitor>.fromOpaque(context).takeUnretainedValue()
+            Task { @MainActor in owner.refresh() }
+        }, Unmanaged.passUnretained(self).toOpaque())?.takeRetainedValue()
+        if let powerSource { CFRunLoopAddSource(CFRunLoopGetMain(), powerSource, .commonModes) }
+        resetTimer()
+    }
+
+    func resetTimer() {
+        timer?.invalidate()
+        let stored = UserDefaults.standard.integer(forKey:"samplingSeconds")
+        let interval = [3,5,10,20].contains(stored) ? stored : 5
+        timer = Timer.scheduledTimer(withTimeInterval: Double(interval), repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
     }
@@ -153,8 +242,8 @@ final class Monitor: ObservableObject {
                         samples = try journal.load(now: date)
                         journalDay = day
                     }
-                    if samples.last.map({ date.timeIntervalSince($0.time) >= 25 }) ?? true {
-                        let sample = Sample(time: date, level: fresh.percent, watts: fresh.battery.watts)
+                    if samples.last.map({ date.timeIntervalSince($0.time) >= 29 }) ?? true {
+                        let sample = Sample(time: date, level: fresh.percent, watts: fresh.battery.watts, temperature: fresh.temperature, capacity: fresh.battery.MaxCapacity > 0 ? fresh.battery.MaxCapacity : nil, cycles: fresh.battery.CycleCount)
                         try journal.append(sample)
                         samples.append(sample)
                         let cutoff = date.addingTimeInterval(-Journal.retention)

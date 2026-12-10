@@ -12,8 +12,7 @@ struct WattDeckApp: App {
         MenuBarExtra {
             QuickPanel(monitor: monitor)
         } label: {
-            Label(monitor.reading?.percent.map { "\($0)%" } ?? "WattDeck",
-                  systemImage: "bolt.batteryblock")
+            MenuIconView(monitor: monitor)
         }
         .menuBarExtraStyle(.window)
     }
@@ -22,25 +21,45 @@ struct WattDeckApp: App {
 struct QuickPanel: View {
     @ObservedObject var monitor: Monitor
     @Environment(\.openWindow) private var openWindow
+    @AppStorage("popupOrder") var order = PopupWidget.initial
+    @AppStorage("popupFlow") var flow = true
+    @AppStorage("popupSpecs") var specs = true
+    @AppStorage("popupControls") var controls = true
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("WattDeck", systemImage: "bolt.batteryblock").font(.headline)
-            Text(monitor.reading?.percent.map { "\($0)%" } ?? "—")
-                .font(.system(size: 42, weight: .semibold, design: .rounded))
             HStack {
-                Text(monitor.reading?.state ?? monitor.errorText ?? "正在读取")
+                Label("WattDeck", systemImage: "bolt.batteryblock").font(.headline)
                 Spacer()
-                Text(wattText(monitor.reading?.battery.watts)).monospacedDigit()
+                Button { show("外观") } label: { Image(systemName: "gearshape") }.help("外观设置")
             }
+            HStack(alignment: .firstTextBaseline) {
+                Text(monitor.reading?.percent.map { "\($0)%" } ?? "—")
+                    .font(.system(size: 38, weight: .semibold, design: .rounded))
+                Spacer()
+                Text(monitor.reading?.supply.rawValue ?? "正在读取").foregroundStyle(.secondary)
+            }
+            ForEach(PopupWidget.order(order),id:\.self) { item in
+                switch item {
+                case .flow: if flow { FlowView(reading: monitor.reading) }
+                case .specs: if specs {
+                    LabeledContent("电池温度", value: temperatureText(monitor.reading?.temperature))
+                    LabeledContent("电池净功率", value: wattText(monitor.reading?.battery.watts))
+                }
+                case .charge: if controls { ChargeControls(monitor: monitor, compact: true) }
+                }
+            }
+            if let error = monitor.actionMessage { Text(error).font(.caption).lineLimit(3) }
             Divider()
             HStack {
-                Button("打开总览") {
-                    openWindow(id: "dashboard")
-                    NSApp.activate(ignoringOtherApps: true)
-                }
+                Button("打开仪表板") { show("电池总览") }
                 Spacer()
                 Button("退出") { NSApp.terminate(nil) }
             }
-        }.padding(18).frame(width: 270)
+        }.padding(16).frame(width: 350)
+    }
+    func show(_ page: String) {
+        monitor.requestedPage = page
+        openWindow(id: "dashboard")
+        NSApp.activate(ignoringOtherApps: true)
     }
 }

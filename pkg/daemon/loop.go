@@ -614,6 +614,10 @@ func (d *Daemon) maintainActiveCharging(ignoreMissedLoops bool) bool {
 		return true
 	}
 
+	if handled, ok := d.thermalHold(isPluggedIn, isChargingEnabled, mode == compatibility.ChargeControlAdapter, batteryCharge); handled {
+		return ok
+	}
+
 	// A one-time charge overrides the configured band until the battery reaches
 	// its target. Passing the target as both bounds removes the hysteresis gap,
 	// so charging starts right away instead of waiting for the charge to fall

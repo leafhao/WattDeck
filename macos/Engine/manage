@@ -1,0 +1,97 @@
+#!/bin/bash
+# Executed by macOS Installer from its root-owned script staging directory.
+set -eu
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+umask 027
+cd "$(dirname "$0")"
+base='/Library/Application Support/WattDeck/Engine'
+label=io.github.leafhao.WattDeck.engine
+old=cc.chlc.batt
+plist="/Library/LaunchDaemons/$label.plist"
+oldplist="/Library/LaunchDaemons/$old.plist"
+running() { launchctl print "system/$1" >/dev/null 2>&1; }
+stop() {
+    local pid
+    if ! running "$1"; then return; fi
+    pid=$(launchctl print "system/$1" | awk '/^[[:space:]]*pid = [0-9]+$/ {print $3; exit}')
+    launchctl bootout "system/$1" || return 1
+    if [ -n "$pid" ]; then
+        for ((i=0; i<80; i++)); do
+            if ! kill -0 "$pid" 2>/dev/null; then return 0; fi
+            sleep 0.25
+        done
+        echo "Previous controller did not finish shutting down" >&2; return 1
+    fi
+}
+restore_original() {
+    if [ -e "$base/legacy-enabled" ]; then launchctl enable "system/$old"; fi
+    if [ -f "$oldplist" ] && [ -e "$base/legacy-running" ] && ! running "$old"; then
+        launchctl bootstrap system "$oldplist"
+    fi
+}
+clear_markers() { rm -f "$base/legacy-enabled" "$base/legacy-running" "$base/migration"; }
+case "$1" in
+restore)
+    [ -d "$base" ] || exit 0
+    stop "$label"
+    rm -f "$plist"
+    restore_original
+    clear_markers
+    exit 0 ;;
+install) ;;
+*) exit 2 ;;
+esac
+if running "$old" && [ ! -f "$oldplist" ]; then
+    echo "Cannot restore this non-standard batt registration." >&2; exit 1
+fi
+if running homebrew.mxcl.batt || [ -f /Library/LaunchDaemons/homebrew.mxcl.batt.plist ]; then
+    echo "Stop the Homebrew batt service and remove its launch registration before installing." >&2; exit 1
+fi
+install -d -o root -g admin -m 0750 "$base"
+was_active=0
+if running "$label"; then was_active=1; fi
+rollback() {
+    code=$?
+    trap - EXIT
+    if [ "$code" != 0 ]; then
+        stop "$label" || exit 1
+        if [ "$was_active" = 1 ] && [ -f "$base/engine.backup" ]; then
+            mv -f "$base/engine.backup" "$base/engine"
+            launchctl bootstrap system "$plist"
+        else
+            rm -f "$plist"
+            restore_original && clear_markers
+        fi
+    fi
+    exit "$code"
+}
+if [ "$was_active" = 1 ]; then cp -p "$base/engine" "$base/engine.backup"; fi
+if [ ! -e "$base/migration" ]; then
+    if running "$old"; then touch "$base/legacy-running"; fi
+    if [ -f "$oldplist" ] && ! launchctl print-disabled system | grep -F "\"$old\" => disabled" >/dev/null; then touch "$base/legacy-enabled"; fi
+    touch "$base/migration"
+fi
+trap rollback EXIT
+if [ -f "$oldplist" ]; then launchctl disable "system/$old"; fi
+stop "$old"
+stop "$label"
+if curl --max-time 2 -fsS --unix-socket /var/run/batt.sock http://localhost/version >/dev/null 2>&1; then
+    echo "Another batt process still owns charging." >&2; exit 1
+fi
+if [ "$was_active" = 0 ] && [ -f /etc/batt.json ] && { [ -e "$base/legacy-running" ] || [ ! -e "$base/config.json" ]; }; then
+    install -o root -g wheel -m 0600 /etc/batt.json "$base/config.json"
+fi
+install -m 0755 engine "$base/engine.new"
+mv -f "$base/engine.new" "$base/engine"
+install -o root -g wheel -m 0644 engine.plist "$plist"
+launchctl enable "system/$label"
+launchctl bootstrap system "$plist"
+for ((attempt=0; attempt<25; attempt++)); do
+    if curl -fsS --max-time 1 --unix-socket "$base/control.sock" http://localhost/compatibility >/dev/null 2>&1; then
+        rm -f "$base/engine.backup"
+        exit 0
+    fi
+    sleep 0.4
+done
+echo "WattDeck did not start; restoring previous service." >&2
+exit 1

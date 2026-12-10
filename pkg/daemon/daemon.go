@@ -30,7 +30,8 @@ import (
 // Nothing in this package is global, so tests build a Daemon per test against
 // a simulated Mac and run in parallel.
 type Daemon struct {
-	conf config.Config
+	thermal thermalPolicy
+	conf    config.Config
 
 	smc        SMC
 	native     powerui.Controller
@@ -131,6 +132,8 @@ func New(conf config.Config, sys System) *Daemon {
 // routes is the daemon's HTTP API.
 func (d *Daemon) routes() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /thermal", d.thermalSettings)
+	mux.HandleFunc("PUT /thermal", d.thermalSettings)
 	mux.HandleFunc("GET /config", d.getConfig)
 	mux.HandleFunc("GET /limit", d.getLimit)
 	mux.HandleFunc("PUT /limit", d.setLimit)
@@ -236,6 +239,9 @@ func Run(configPath string, unixSocketPath string, allowNonRoot bool) error {
 // what a previous run left behind. It runs before any loop, listener or API
 // server, so a failure leaves the hardware untouched.
 func (d *Daemon) start(stateDir string) error {
+	if err := d.loadThermal(stateDir); err != nil {
+		return fmt.Errorf("load thermal policy: %w", err)
+	}
 	caps := d.detectCapabilities()
 	if caps.NativeExactTargets && d.euid() != 0 {
 		return fmt.Errorf("native macOS 27 charge control requires the root batt daemon")

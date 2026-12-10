@@ -213,6 +213,7 @@ Report issues: https://github.com/charlie0129/batt/issues`,
 
 	cmd.AddCommand(
 		NewDaemonCommand(),
+		&cobra.Command{Use: "thermal <threshold>", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, args []string) error { _, err := apiClient.Put("/thermal", args[0]); return err }},
 		NewVersionCommand(),
 		NewLimitCommand(),
 		NewDisableCommand(),

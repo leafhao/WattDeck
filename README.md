@@ -1,8 +1,10 @@
 # WattDeck
 
-WattDeck 是基于 batt v0.10.0 的 Apple Silicon Mac 电池管理项目。当前的 0.1 监测版提供中文菜单栏、实时电池总览、电量与功率历史，以及既有充电配置的只读预览。采集器随 App 提供，可独立于原版 batt 运行。
+Apple Silicon Mac 的原生电池管理工具，基于 batt v0.10.0。WattDeck 0.2 包含实时菜单栏电池、可调整的快捷面板、电力流向、电池规格、历史、后台充电控制和自动化。
 
-在 Apple Silicon Mac 上安装 Go 与 Xcode 命令行工具后，运行 `make wattdeck`，打开 `bin/WattDeck.app`。充电后台迁移、限额控制与预约的开发阶段见[设计方案](docs/wattdeck-design.md)。原项目文档保留如下。
+使用 Go、Xcode 以及 Apple 命令行开发工具运行 `make wattdeck`，打开 `bin/WattDeck.app`。监测可直接使用。在「充电策略」中选择「启用 WattDeck 充电控制」并完成系统授权，可接管标准 batt 安装并控制充电。通过同一页面的「交还充电控制」可恢复原服务。macOS 14 及以上，Apple Silicon。
+
+当前功能、物理限制与接管设计见[设计方案](docs/wattdeck-design.md)。上游文档保留如下。
 
 ---
 

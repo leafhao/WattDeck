@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>io.github.leafhao.WattDeck.engine</string>
+<key>ProgramArguments</key><array>
+<string>/Library/Application Support/WattDeck/Engine/engine</string>
+<string>daemon</string><string>--always-allow-non-root-access</string>
+</array>
+<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+<key>ProcessType</key><string>Interactive</string>
+<key>ThrottleInterval</key><integer>15</integer>
+</dict></plist>
