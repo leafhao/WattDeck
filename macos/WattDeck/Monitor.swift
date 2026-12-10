@@ -233,6 +233,7 @@ final class Monitor: ObservableObject {
             do {
                 let fresh = try await Task.detached(priority: .utility) { try Reading.fetch() }.value
                 let date = Date()
+                BatteryAlerts.observe(fresh)
                 reading = fresh
                 lastRead = date
                 errorText = nil

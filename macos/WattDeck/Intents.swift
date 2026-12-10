@@ -26,3 +26,26 @@ struct CancelTopUpIntent: AppIntent {
         return .result()
     }
 }
+
+struct BatteryLevelIntent: AppIntent {
+    static let title: LocalizedStringResource = "读取 WattDeck 电量百分比"
+    func perform() async throws -> some IntentResult & ReturnsValue<Int> {
+        guard let level = try Reading.fetch().percent else { throw MonitorError.unavailable }
+        return .result(value: level)
+    }
+}
+
+struct BatteryTemperatureIntent: AppIntent {
+    static let title: LocalizedStringResource = "读取 WattDeck 电池温度（摄氏度）"
+    func perform() async throws -> some IntentResult & ReturnsValue<Double> {
+        guard let temperature = try Reading.fetch().temperature else { throw MonitorError.unavailable }
+        return .result(value: temperature)
+    }
+}
+
+struct SupplyStateIntent: AppIntent {
+    static let title: LocalizedStringResource = "读取 WattDeck 供电状态"
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        return .result(value: try Reading.fetch().supply.rawValue)
+    }
+}

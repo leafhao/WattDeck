@@ -62,6 +62,18 @@ struct StatusIconCheck {
                                             showPercent:true,colored:colored,power:"-6.1 W")
             precondition(withPower.size.width > 26)
         }
+        var fills: [NSColor] = []
+        for dark in [false, true] {
+            let icon = StatusIcon.draw(level: 50, state: .wiredDrain, style: MenuStyle.level.rawValue,
+                                       showPercent: false, colored: true, dark: dark)
+            let bitmap = NSBitmapImageRep(data: icon.tiffRepresentation!)!
+            let y = bitmap.pixelsHigh / 2
+            let empty = bitmap.colorAt(x: bitmap.pixelsWide * 3 / 4, y: y)!
+            let fill = bitmap.colorAt(x: bitmap.pixelsWide / 4, y: y)!.usingColorSpace(.sRGB)!
+            precondition(empty.alphaComponent < 0.02 && (0.85...0.95).contains(fill.alphaComponent))
+            fills.append(fill)
+        }
+        precondition(fills[1].greenComponent > fills[0].greenComponent + 0.35)
         if let path = CommandLine.arguments.dropFirst().first {
             let data = NSBitmapImageRep(data:canvas.tiffRepresentation!)!.representation(using:.png,properties:[:])!
             try data.write(to:URL(fileURLWithPath:path))

@@ -6,6 +6,8 @@ target=arm64-apple-macos14.0
 if ! xcrun --find appintentsmetadataprocessor >/dev/null 2>&1 && [ -d /Applications/Xcode.app ]; then
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
+xcrun swiftc -O -target "$target" macos/Scheduler/main.swift macos/WattDeck/{ScheduleStore,Control}.swift -o "$app/Helpers/wattdeck-schedule"
+codesign --force --sign - "$app/Helpers/wattdeck-schedule"
 processor="$(xcrun --find appintentsmetadataprocessor)"
 toolchain="$(dirname "$(dirname "$(dirname "$processor")")")"
 stage="$(mktemp -d)"

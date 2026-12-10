@@ -32,6 +32,7 @@ struct ChargeControls: View {
     let compact: Bool
     @PanelState private var upper = 80.0
     @PanelState private var delta = 5
+    @PanelState private var releaseHours = 2
     @PanelState private var maxTemp = 35
     private var c: ControlStatus? { monitor.reading?.control }
     private var value: Int? { c?.configuration.limit ?? monitor.reading?.previous?.upper }
@@ -61,6 +62,20 @@ struct ChargeControls: View {
                 if !compact {
                     Divider()
                     LabeledContent("控制模式", value: mode(c.capabilities.chargeControlMode))
+                    if c.capabilities.chargingControl {
+                        if let limit = c.configuration.preDisableLimit, let time = c.configuration.restoreTime {
+                            LabeledContent("限额恢复", value: "\(time) · \(limit)%")
+                            Button("立即恢复到 \(limit)%") { monitor.apply(["limit", String(limit)]) }
+                        } else {
+                            HStack {
+                                Picker("临时解除限额", selection: $releaseHours) {
+                                    ForEach([1, 2, 4, 8, 24], id: \.self) { Text("\($0) 小时").tag($0) }
+                                }.fixedSize()
+                                Button("开始计时") { monitor.apply(["disable", "--for=\(releaseHours)h"]) }
+                                    .disabled(c.configuration.limit >= 100)
+                            }
+                        }
+                    }
                     if c.capabilities.chargingControl && c.capabilities.chargeControlMode != "native" {
                         Stepper("上下限间距  \(delta)%", value: $delta, in: 0...max(0,c.configuration.limit - 1))
                         Button("应用间距") { monitor.apply(["lower-limit-delta",String(delta)]) }
@@ -84,6 +99,11 @@ struct ChargeControls: View {
                         flag("充电至上限前防止空闲睡眠", c.configuration.preventIdleSleep, "prevent-idle-sleep")
                         flag("睡眠前停止充电", c.configuration.disableChargingPreSleep, "disable-charging-pre-sleep")
                     }
+                    if (c.capabilities.adapterControl || c.capabilities.chargeControlMode == "adapter"),
+                       let enabled = c.configuration.preventSleepOnAdapterDisable {
+                        flag("切断外部供电时保持合盖唤醒", enabled, "prevent-sleep-on-adapter-disable")
+                        Text("适合合盖连接显示器。启用后，外部供电切断期间 Mac 会继续用电池运行。").font(.caption).foregroundStyle(.secondary)
+                    }
                     if c.capabilities.magSafeLED {
                         Picker("MagSafe 指示灯", selection: Binding(get: { c.configuration.controlMagSafeLED }, set: {
                             monitor.apply(["magsafe-led", ["enabled":"enable","disabled":"disable","always-off":"always-off"][$0] ?? "disable"])
@@ -97,6 +117,8 @@ struct ChargeControls: View {
                             Button("恢复外部供电") { monitor.apply(["adapter","enable"]) }
                         }
                     }
+                    Divider()
+                    Label("电池校准", systemImage: "arrow.triangle.2.circlepath").font(.headline)
                     if c.capabilities.calibration {
                         HStack {
                             if let cal = c.calibration, cal.phase.lowercased() != "idle" {
@@ -106,7 +128,12 @@ struct ChargeControls: View {
                                 if cal.canCancel { Button("结束校准") { monitor.apply(["calibration","cancel"]) } }
                             } else { Button("开始校准") { monitor.apply(["calibration","start"]) } }
                         }
-                    } else { Text("当前控制模式不支持自动校准。").font(.caption).foregroundStyle(.secondary) }
+                    } else {
+                        Text(c.capabilities.chargeControlMode == "adapter"
+                             ? "适配器模式已用外部供电开关维持充电上限，后台无法同时用它执行自动校准。"
+                             : "后台未检测到当前模式执行自动校准所需的控制能力。")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                     Divider()
                     Button("交还充电控制…") { monitor.openInstaller("restore") }
                 }
@@ -157,6 +184,8 @@ struct EnergyPane: View {
     @ObservedObject var monitor: Monitor
     struct EnergyApp: Identifiable { let id: Int; let name: String; let impact: Double }
     @PanelState private var processes: [EnergyApp] = []
+    @AppStorage("energyMinimumImpact") private var minimumImpact = 0
+    private var visibleApps: [EnergyApp] { processes.filter { $0.impact >= Double(minimumImpact) } }
     @PanelState private var measuring = false
     @PanelState private var message: String?
     @PanelState private var working = false
@@ -179,8 +208,11 @@ struct EnergyPane: View {
             }
             GroupBox("高能耗 App") {
                 VStack(alignment: .leading, spacing: 7) {
-                    if processes.isEmpty { Text(measuring ? "正在采样能源影响…" : "本次采样未发现高能耗 App").foregroundStyle(.secondary) }
-                    ForEach(processes) { app in
+                    Picker("最低能源影响", selection: $minimumImpact) {
+                        Text("全部").tag(0); Text("≥ 5").tag(5); Text("≥ 20").tag(20)
+                    }.pickerStyle(.segmented)
+                    if visibleApps.isEmpty { Text(measuring ? "正在采样能源影响…" : "本次采样未发现高能耗 App").foregroundStyle(.secondary) }
+                    ForEach(visibleApps) { app in
                         HStack {
                             Text(app.name); Spacer(); Text(String(format:"%.1f",app.impact)).monospacedDigit()
                             Button("退出") {

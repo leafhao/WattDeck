@@ -1,13 +1,20 @@
 import SwiftUI
+import UserNotifications
 
 private extension UserDefaults {
     @objc dynamic var showDockIcon: Bool { bool(forKey: "showDockIcon") }
 }
 
-final class WattDeckAppDelegate: NSObject, NSApplicationDelegate {
+final class WattDeckAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private var dockPreference: NSKeyValueObservation?
 
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completion: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completion([.banner, .list])
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
         dockPreference = UserDefaults.standard.observe(\.showDockIcon, options: [.initial, .new]) { _, _ in
             Task { @MainActor in
                 let policy: NSApplication.ActivationPolicy = UserDefaults.standard.showDockIcon ? .regular : .accessory

@@ -13,6 +13,17 @@ struct ControlStatus: Decodable {
         let adapterMode, preventIdleSleep, disableChargingPreSleep: Bool
         let controlMagSafeLED: String
         let chargeOnceTarget: Int?
+        let preDisableLimit: Int?
+        let preventSleepOnAdapterDisable: Bool?
+        let disableUntil: String?
+
+        var restoreTime: String? {
+            guard let disableUntil else { return nil }
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions.insert(.withFractionalSeconds)
+            let date = formatter.date(from: disableUntil) ?? ISO8601DateFormatter().date(from: disableUntil)
+            return date?.formatted(date: .abbreviated, time: .shortened) ?? disableUntil
+        }
     }
     struct Calibration: Decodable {
         let phase: String

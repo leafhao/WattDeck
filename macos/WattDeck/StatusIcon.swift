@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 enum MenuStyle: String, CaseIterable {
@@ -6,14 +7,23 @@ enum MenuStyle: String, CaseIterable {
 }
 
 private extension SupplyState {
-    var tint: NSColor {
+    func menuTint(dark: Bool) -> NSColor {
+        let ink = dark ? NSColor(white: 0.98, alpha: 1) : NSColor(white: 0.20, alpha: 1)
+        let accent: NSColor
         switch self {
-        case .charging: return NSColor(srgbRed: 0.32, green: 0.87, blue: 0.52, alpha: 1)
-        case .holding: return NSColor(srgbRed: 0.40, green: 0.78, blue: 1, alpha: 1)
-        case .wiredDrain: return NSColor(srgbRed: 1, green: 0.72, blue: 0.29, alpha: 1)
-        case .battery: return NSColor(srgbRed: 0.77, green: 0.70, blue: 0.95, alpha: 1)
-        case .unknown: return .lightGray
+        case .charging: accent = .systemGreen
+        case .holding: accent = .systemBlue
+        case .wiredDrain: accent = .systemOrange
+        case .battery, .unknown: return ink
         }
+        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
+        var tint = ink
+        appearance.performAsCurrentDrawingAppearance {
+            if let rgb = accent.usingColorSpace(.sRGB) {
+                tint = ink.blended(withFraction: 0.34, of: rgb) ?? ink
+            }
+        }
+        return tint
     }
 }
 
@@ -31,7 +41,7 @@ enum StatusIcon {
         let trailing = power as NSString
         let extra = power.isEmpty ? 0 : ceil(trailing.size(withAttributes: powerAttributes).width) + 3
         let image = NSImage(size: NSSize(width: width + extra, height: 18), flipped: false) { _ in
-            let tint = colored ? state.tint : NSColor.black
+            let tint = colored ? state.menuTint(dark: dark).withAlphaComponent(0.90) : NSColor.black
             if symbolOnly {
                 let symbol = state.symbol.isEmpty ? "battery.50percent" : state.symbol
                 drawSymbol(symbol, in: NSRect(x: 1, y: 2, width: 14, height: 14), color: colored ? tint : .black)
@@ -42,14 +52,11 @@ enum StatusIcon {
                 let fill = NSRect(x: inner.minX, y: inner.minY,
                                   width: inner.width * CGFloat(min(100, max(0, level ?? 0))) / 100,
                                   height: inner.height)
-                if colored {
-                    (tint.blended(withFraction: 0.78, of: .white) ?? .white).setFill()
-                    outline.fill()
-                }
-                foreground.withAlphaComponent(0.75).setStroke()
+                let rim = foreground.withAlphaComponent(colored ? 0.55 : 0.75)
+                rim.setStroke()
                 outline.lineWidth = 0.75
                 outline.stroke()
-                foreground.setFill()
+                rim.setFill()
                 NSBezierPath(roundedRect: NSRect(x: width - 2, y: 7, width: 1.5, height: 4),
                              xRadius: 0.9, yRadius: 0.9).fill()
 
@@ -61,14 +68,22 @@ enum StatusIcon {
 
                 let text = hasDigits ? (level.map { String(min(100, max(0, $0))) } ?? "–") : ""
                 let symbol = style == MenuStyle.level.rawValue ? "" : state.symbol
-                // In template mode the filled portion needs transparent lettering; the empty
-                // portion needs opaque lettering so macOS can tint both on either appearance.
-                drawContents(text, symbol, in: body)
-                if !colored && fill.width > 0 {
+                // Let the wallpaper show through lettering over the fill. Over the empty
+                // part, use menu-bar ink so a low charge still has a readable number.
+                let lettering = NSImage(size: NSSize(width: width, height: 18), flipped: false) { _ in
+                    drawContents(text, symbol, in: body, color: foreground)
+                    return true
+                }
+                let bounds = NSRect(origin: .zero, size: lettering.size)
+                let empty = NSRect(x: fill.maxX, y: 0, width: width - fill.maxX, height: 18)
+                NSGraphicsContext.saveGraphicsState()
+                empty.clip()
+                lettering.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
+                NSGraphicsContext.restoreGraphicsState()
+                if fill.width > 0 {
                     NSGraphicsContext.saveGraphicsState()
                     fill.clip()
-                    NSGraphicsContext.current?.cgContext.setBlendMode(.destinationOut)
-                    drawContents(text, symbol, in: body)
+                    lettering.draw(in: bounds, from: .zero, operation: .destinationOut, fraction: 1)
                     NSGraphicsContext.restoreGraphicsState()
                 }
             }
@@ -82,11 +97,11 @@ enum StatusIcon {
         return image
     }
 
-    private static func drawContents(_ digits: String, _ symbol: String, in body: NSRect) {
+    private static func drawContents(_ digits: String, _ symbol: String, in body: NSRect, color: NSColor) {
         let text = digits as NSString
         let fontSize: CGFloat = digits.count == 3 && !symbol.isEmpty ? 8 : 9.5
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold), .foregroundColor: NSColor.black
+            .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold), .foregroundColor: color
         ]
         let size = text.size(withAttributes: attributes)
         let gap: CGFloat = digits.isEmpty || symbol.isEmpty ? 0 : 0.6
@@ -95,7 +110,7 @@ enum StatusIcon {
         text.draw(at: NSPoint(x: x, y: body.midY - size.height / 2), withAttributes: attributes)
         if !symbol.isEmpty {
             drawSymbol(symbol, in: NSRect(x: x + size.width + gap, y: body.midY - 3.75,
-                                          width: symbolWidth, height: 7.5), color: .black)
+                                          width: symbolWidth, height: 7.5), color: color)
         }
     }
 
@@ -137,6 +152,45 @@ enum PopupWidget: String, CaseIterable {
     }
 }
 
+private struct LoginItemToggle: View {
+    @SwiftUI.State private var status = SMAppService.mainApp.status
+    @SwiftUI.State private var updating = false
+    @SwiftUI.State private var failure: String?
+
+    var body: some View {
+        Toggle("登录时启动 WattDeck", isOn: Binding(
+            get: { status == .enabled || status == .requiresApproval },
+            set: update
+        )).disabled(updating)
+        .onAppear { status = SMAppService.mainApp.status }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            status = SMAppService.mainApp.status
+        }
+        if status == .requiresApproval {
+            HStack {
+                Text("等待 macOS 批准登录项。")
+                Button("打开系统登录项") { SMAppService.openSystemSettingsLoginItems() }
+            }
+        }
+        if let failure { Text(failure).font(.caption).foregroundStyle(.secondary) }
+    }
+
+    @MainActor private func update(_ enabled: Bool) {
+        updating = true
+        failure = nil
+        Task { @MainActor in
+            defer {
+                status = SMAppService.mainApp.status
+                updating = false
+            }
+            do {
+                if enabled { try SMAppService.mainApp.register() }
+                else { try await SMAppService.mainApp.unregister() }
+            } catch { failure = "登录项设置失败：\(error.localizedDescription)" }
+        }
+    }
+}
+
 struct AppearancePane: View {
     @AppStorage("showDockIcon") private var showDockIcon = false
     @ObservedObject var monitor: Monitor
@@ -152,10 +206,13 @@ struct AppearancePane: View {
     @AppStorage("samplingSeconds") var interval = 5
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            GroupBox("Dock") {
-                Toggle("在 Dock 中显示 WattDeck", isOn: $showDockIcon)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            GroupBox("应用") {
+                VStack(alignment: .leading, spacing: 10) {
+                    LoginItemToggle()
+                    Toggle("在 Dock 中显示 WattDeck", isOn: $showDockIcon)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
             }
+            BatteryAlertSettings()
             GroupBox("菜单栏") {
                 VStack(alignment: .leading, spacing: 12) {
                     LabeledContent("当前效果") { MenuIconView(monitor: monitor) }
