@@ -26,7 +26,19 @@ struct StatusIconCheck {
                 let icon = StatusIcon.draw(level:65,state:reading.supply,style:MenuStyle.live.rawValue,
                                            showPercent:true,colored:colored)
                 precondition(icon.isTemplate == !colored)
-                precondition(icon.size == NSSize(width:35,height:18))
+                precondition(icon.size == NSSize(width:26,height:18))
+                if colored {
+                    let bitmap = NSBitmapImageRep(data: icon.tiffRepresentation!)!
+                    let scale = CGFloat(bitmap.pixelsWide) / icon.size.width
+                    var bounds = CGRect.null
+                    for y in 0..<bitmap.pixelsHigh {
+                        for x in 0..<bitmap.pixelsWide where (bitmap.colorAt(x:x,y:y)?.alphaComponent ?? 0) >= 0.25 {
+                            bounds = bounds.union(CGRect(x:x,y:y,width:1,height:1))
+                        }
+                    }
+                    precondition(abs(bounds.width / scale - 25.5) <= 0.5)
+                    precondition(abs(bounds.height / scale - 12) <= 0.5)
+                }
                 if colored { images.insert(icon.tiffRepresentation!) } else { templates.insert(icon.tiffRepresentation!) }
                 icon.draw(at:NSPoint(x:x,y:colored ? 56 : 34),from:.zero,operation:.sourceOver,fraction:1)
             }
@@ -40,7 +52,7 @@ struct StatusIconCheck {
                 for state in SupplyState.allCases {
                     let icon = StatusIcon.draw(level:level,state:state,style:MenuStyle.live.rawValue,
                                                showPercent:true,colored:colored)
-                    precondition(icon.size.width == 35 && icon.tiffRepresentation != nil)
+                    precondition(icon.size.width == 26 && icon.tiffRepresentation != nil)
                 }
             }
             let small = StatusIcon.draw(level:10,state:.battery,style:MenuStyle.live.rawValue,showPercent:false,colored:colored)
@@ -48,7 +60,7 @@ struct StatusIconCheck {
             precondition(small.tiffRepresentation != full.tiffRepresentation && small.size.width == 25)
             let withPower = StatusIcon.draw(level:65,state:.battery,style:MenuStyle.live.rawValue,
                                             showPercent:true,colored:colored,power:"-6.1 W")
-            precondition(withPower.size.width > 35)
+            precondition(withPower.size.width > 26)
         }
         if let path = CommandLine.arguments.dropFirst().first {
             let data = NSBitmapImageRep(data:canvas.tiffRepresentation!)!.representation(using:.png,properties:[:])!

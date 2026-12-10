@@ -22,7 +22,7 @@ enum StatusIcon {
                      colored: Bool, power: String = "", dark: Bool = false) -> NSImage {
         let symbolOnly = style == MenuStyle.compact.rawValue
         let hasDigits = showPercent && !symbolOnly
-        let width: CGFloat = symbolOnly ? 16 : (hasDigits ? 35 : 25)
+        let width: CGFloat = symbolOnly ? 16 : (hasDigits ? 26 : 25)
         let foreground: NSColor = colored && dark ? .white : .black
         let powerAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
@@ -36,9 +36,9 @@ enum StatusIcon {
                 let symbol = state.symbol.isEmpty ? "battery.50percent" : state.symbol
                 drawSymbol(symbol, in: NSRect(x: 1, y: 2, width: 14, height: 14), color: colored ? tint : .black)
             } else {
-                let body = NSRect(x: 0.75, y: 2.25, width: width - 4, height: 13.5)
+                let body = NSRect(x: 0.5, y: 3.5, width: width - 3.5, height: 11)
                 let outline = NSBezierPath(roundedRect: body, xRadius: 3.3, yRadius: 3.3)
-                let inner = body.insetBy(dx: 1.4, dy: 1.4)
+                let inner = body.insetBy(dx: 0.7, dy: 0.7)
                 let fill = NSRect(x: inner.minX, y: inner.minY,
                                   width: inner.width * CGFloat(min(100, max(0, level ?? 0))) / 100,
                                   height: inner.height)
@@ -46,11 +46,11 @@ enum StatusIcon {
                     (tint.blended(withFraction: 0.78, of: .white) ?? .white).setFill()
                     outline.fill()
                 }
-                foreground.setStroke()
-                outline.lineWidth = 1
+                foreground.withAlphaComponent(0.75).setStroke()
+                outline.lineWidth = 0.75
                 outline.stroke()
                 foreground.setFill()
-                NSBezierPath(roundedRect: NSRect(x: width - 2.3, y: 6.8, width: 1.8, height: 4.4),
+                NSBezierPath(roundedRect: NSRect(x: width - 2, y: 7, width: 1.5, height: 4),
                              xRadius: 0.9, yRadius: 0.9).fill()
 
                 NSGraphicsContext.saveGraphicsState()
@@ -84,17 +84,18 @@ enum StatusIcon {
 
     private static func drawContents(_ digits: String, _ symbol: String, in body: NSRect) {
         let text = digits as NSString
+        let fontSize: CGFloat = digits.count == 3 && !symbol.isEmpty ? 8 : 9.5
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .bold), .foregroundColor: NSColor.black
+            .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold), .foregroundColor: NSColor.black
         ]
         let size = text.size(withAttributes: attributes)
-        let gap: CGFloat = digits.isEmpty || symbol.isEmpty ? 0 : 1.1
-        let symbolWidth: CGFloat = symbol.isEmpty ? 0 : 6.5
+        let gap: CGFloat = digits.isEmpty || symbol.isEmpty ? 0 : 0.6
+        let symbolWidth: CGFloat = symbol.isEmpty ? 0 : 5.4
         let x = body.midX - (size.width + gap + symbolWidth) / 2
         text.draw(at: NSPoint(x: x, y: body.midY - size.height / 2), withAttributes: attributes)
         if !symbol.isEmpty {
-            drawSymbol(symbol, in: NSRect(x: x + size.width + gap, y: body.midY - 4.5,
-                                          width: symbolWidth, height: 9), color: .black)
+            drawSymbol(symbol, in: NSRect(x: x + size.width + gap, y: body.midY - 3.75,
+                                          width: symbolWidth, height: 7.5), color: .black)
         }
     }
 
