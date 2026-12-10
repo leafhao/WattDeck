@@ -76,3 +76,8 @@ func (b smartBattery) snapshot() BatterySnapshot {
 		InputAmperage: float64(max(0, b.SystemCurrentIn)) / 1000,
 	}
 }
+
+// ReadBatterySnapshot exposes read-only IOKit telemetry without starting a control service.
+func ReadBatterySnapshot() (BatterySnapshot, error) {
+	return (darwinBatteryInfo{}).Snapshot()
+}

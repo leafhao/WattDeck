@@ -43,3 +43,7 @@ app: build
 
 dmg: app
 	cd bin && create-dmg --volname batt --app-drop-link 360 130 --icon batt 130 130 --format ULMO "batt-$(VERSION).dmg" batt.app
+
+.PHONY: wattdeck
+wattdeck:
+	bash build/wattdeck.sh

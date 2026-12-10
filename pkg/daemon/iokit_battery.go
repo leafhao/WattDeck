@@ -120,6 +120,10 @@ static int battReadBatteryData(long long *design, long long *rawMax) {
 	}
 	*design = battDictInt(data, CFSTR("DesignCapacity"));
 	*rawMax = battDictInt(data, CFSTR("AppleRawMaxCapacity"));
+	// Some macOS 27 batteries report the mAh measurement under this name.
+	if (*rawMax <= 0) {
+		*rawMax = battDictInt(data, CFSTR("FullChargeCapacity"));
+	}
 	CFRelease(data);
 	return 0;
 }

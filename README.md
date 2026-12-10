@@ -1,3 +1,11 @@
+# WattDeck
+
+WattDeck 是基于 batt v0.10.0 的 Apple Silicon Mac 电池管理项目。当前的 0.1 监测版提供中文菜单栏、实时电池总览、电量与功率历史，以及既有充电配置的只读预览。采集器随 App 提供，可独立于原版 batt 运行。
+
+在 Apple Silicon Mac 上安装 Go 与 Xcode 命令行工具后，运行 `make wattdeck`，打开 `bin/WattDeck.app`。充电后台迁移、限额控制与预约的开发阶段见[设计方案](docs/wattdeck-design.md)。原项目文档保留如下。
+
+---
+
 > [!NOTE]
 > **Feb 17, 2026 UPDATE:** <br>
 > Finally, after more than 5 years, macOS 26.4 and later supports charge limiting natively (adjustable from 80% to 100%), so ***`batt` is not needed if the built-in range meets your needs***. `batt` remains useful on older releases and when you want a limit below 80%. On macOS 27, `batt` can set native limits from 10% to 99% when direct SMC control is unavailable.
