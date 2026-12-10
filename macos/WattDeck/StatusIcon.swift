@@ -5,41 +5,106 @@ enum MenuStyle: String, CaseIterable {
     case live = "实时状态电池", level = "仅电量电池", compact = "状态符号"
 }
 
+private extension SupplyState {
+    var tint: NSColor {
+        switch self {
+        case .charging: return NSColor(srgbRed: 0.32, green: 0.87, blue: 0.52, alpha: 1)
+        case .holding: return NSColor(srgbRed: 0.40, green: 0.78, blue: 1, alpha: 1)
+        case .wiredDrain: return NSColor(srgbRed: 1, green: 0.72, blue: 0.29, alpha: 1)
+        case .battery: return NSColor(srgbRed: 0.77, green: 0.70, blue: 0.95, alpha: 1)
+        case .unknown: return .lightGray
+        }
+    }
+}
+
 enum StatusIcon {
-    // Return a single template image. MenuBarExtra can discard Text siblings on some macOS releases.
-    static func draw(level: Int?, state: SupplyState, style: String, suffix: String) -> NSImage {
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
-        let label = suffix as NSString
-        let compact = style == MenuStyle.compact.rawValue
-        let symbol = style == MenuStyle.level.rawValue ? "" : state.symbol
-        let symbolWidth: CGFloat = symbol.isEmpty ? 0 : 11
-        let glyphWidth: CGFloat = compact ? 15 : 26 + symbolWidth
-        let width = glyphWidth + (suffix.isEmpty ? 0 : ceil(label.size(withAttributes: attributes).width) + 3)
-        let image = NSImage(size: NSSize(width: width, height: 18), flipped: false) { _ in
-            NSColor.black.set()
-            if !compact {
-                let outline = NSBezierPath(roundedRect: NSRect(x: 0.8, y: 3.4, width: 21.8, height: 11.2), xRadius: 3, yRadius: 3)
-                outline.lineWidth = 1.25
+    static func draw(level: Int?, state: SupplyState, style: String, showPercent: Bool,
+                     colored: Bool, power: String = "", dark: Bool = false) -> NSImage {
+        let symbolOnly = style == MenuStyle.compact.rawValue
+        let hasDigits = showPercent && !symbolOnly
+        let width: CGFloat = symbolOnly ? 16 : (hasDigits ? 35 : 25)
+        let foreground: NSColor = colored && dark ? .white : .black
+        let powerAttributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
+            .foregroundColor: foreground
+        ]
+        let trailing = power as NSString
+        let extra = power.isEmpty ? 0 : ceil(trailing.size(withAttributes: powerAttributes).width) + 3
+        let image = NSImage(size: NSSize(width: width + extra, height: 18), flipped: false) { _ in
+            let tint = colored ? state.tint : NSColor.black
+            if symbolOnly {
+                let symbol = state.symbol.isEmpty ? "battery.50percent" : state.symbol
+                drawSymbol(symbol, in: NSRect(x: 1, y: 2, width: 14, height: 14), color: colored ? tint : .black)
+            } else {
+                let body = NSRect(x: 0.75, y: 2.25, width: width - 4, height: 13.5)
+                let outline = NSBezierPath(roundedRect: body, xRadius: 3.3, yRadius: 3.3)
+                let inner = body.insetBy(dx: 1.4, dy: 1.4)
+                let fill = NSRect(x: inner.minX, y: inner.minY,
+                                  width: inner.width * CGFloat(min(100, max(0, level ?? 0))) / 100,
+                                  height: inner.height)
+                if colored {
+                    (tint.blended(withFraction: 0.78, of: .white) ?? .white).setFill()
+                    outline.fill()
+                }
+                foreground.setStroke()
+                outline.lineWidth = 1
                 outline.stroke()
-                NSBezierPath(roundedRect: NSRect(x: 23.4, y: 7, width: 1.7, height: 4), xRadius: 0.8, yRadius: 0.8).fill()
-                if let level, level > 0 {
-                    let w = 18.3 * CGFloat(min(100, level)) / 100
-                    NSBezierPath(roundedRect: NSRect(x: 2.5, y: 5.1, width: w, height: 7.8), xRadius: min(1.5, w / 2), yRadius: 1.5).fill()
+                foreground.setFill()
+                NSBezierPath(roundedRect: NSRect(x: width - 2.3, y: 6.8, width: 1.8, height: 4.4),
+                             xRadius: 0.9, yRadius: 0.9).fill()
+
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(roundedRect: inner, xRadius: 2, yRadius: 2).addClip()
+                tint.setFill()
+                fill.fill()
+                NSGraphicsContext.restoreGraphicsState()
+
+                let text = hasDigits ? (level.map { String(min(100, max(0, $0))) } ?? "–") : ""
+                let symbol = style == MenuStyle.level.rawValue ? "" : state.symbol
+                // In template mode the filled portion needs transparent lettering; the empty
+                // portion needs opaque lettering so macOS can tint both on either appearance.
+                drawContents(text, symbol, in: body)
+                if !colored && fill.width > 0 {
+                    NSGraphicsContext.saveGraphicsState()
+                    fill.clip()
+                    NSGraphicsContext.current?.cgContext.setBlendMode(.destinationOut)
+                    drawContents(text, symbol, in: body)
+                    NSGraphicsContext.restoreGraphicsState()
                 }
             }
-            let glyph = compact && symbol.isEmpty ? "battery.50percent" : symbol
-            if !glyph.isEmpty, let image = NSImage(systemSymbolName: glyph, accessibilityDescription: nil) {
-                let maxWidth: CGFloat = compact ? 14 : 9
-                let scale = min(maxWidth / image.size.width, 13 / image.size.height)
-                let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
-                image.draw(in: NSRect(x: compact ? 0 : 26, y: (18-size.height)/2, width: size.width, height: size.height))
+            if !power.isEmpty {
+                trailing.draw(at: NSPoint(x: width + 3, y: (18 - trailing.size(withAttributes: powerAttributes).height) / 2),
+                              withAttributes: powerAttributes)
             }
-            label.draw(at: NSPoint(x: glyphWidth + 3, y: (18 - label.size(withAttributes: attributes).height)/2), withAttributes: attributes)
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = !colored
         return image
+    }
+
+    private static func drawContents(_ digits: String, _ symbol: String, in body: NSRect) {
+        let text = digits as NSString
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .bold), .foregroundColor: NSColor.black
+        ]
+        let size = text.size(withAttributes: attributes)
+        let gap: CGFloat = digits.isEmpty || symbol.isEmpty ? 0 : 1.1
+        let symbolWidth: CGFloat = symbol.isEmpty ? 0 : 6.5
+        let x = body.midX - (size.width + gap + symbolWidth) / 2
+        text.draw(at: NSPoint(x: x, y: body.midY - size.height / 2), withAttributes: attributes)
+        if !symbol.isEmpty {
+            drawSymbol(symbol, in: NSRect(x: x + size.width + gap, y: body.midY - 4.5,
+                                          width: symbolWidth, height: 9), color: .black)
+        }
+    }
+
+    private static func drawSymbol(_ name: String, in rect: NSRect, color: NSColor) {
+        guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(paletteColors: [color])) else { return }
+        let scale = min(rect.width / symbol.size.width, rect.height / symbol.size.height)
+        let size = NSSize(width: symbol.size.width * scale, height: symbol.size.height * scale)
+        symbol.draw(in: NSRect(x: rect.midX - size.width/2, y: rect.midY - size.height/2,
+                               width: size.width, height: size.height))
     }
 }
 
@@ -48,12 +113,17 @@ struct MenuIconView: View {
     @AppStorage("menuStyle") var style = MenuStyle.live.rawValue
     @AppStorage("menuPercent") var percent = true
     @AppStorage("menuWatts") var watts = false
+    @AppStorage("menuStateColors") var colored = true
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         let r = monitor.reading
-        let suffix = [percent ? (r?.percent.map { "\($0)%" } ?? "—%") : nil,
-                      watts ? wattText(r?.battery.watts) : nil].compactMap { $0 }.joined(separator: "  ")
-        Image(nsImage: StatusIcon.draw(level: r?.percent, state: r?.supply ?? .unknown, style: style, suffix: suffix))
-            .accessibilityLabel("WattDeck，\(r?.supply.rawValue ?? "读取中")，\(suffix)")
+        let state = r?.supply ?? .unknown
+        let power = watts ? wattText(r?.battery.watts) : ""
+        let label = r?.percent.map { "\($0)%" } ?? "电量未知"
+        Image(nsImage: StatusIcon.draw(level: r?.percent, state: state, style: style, showPercent: percent,
+                                       colored: colored, power: power, dark: scheme == .dark))
+            .renderingMode(colored ? .original : .template)
+            .accessibilityLabel("WattDeck，\(state.rawValue)，\(label)，\(power)")
     }
 }
 
@@ -71,6 +141,8 @@ struct AppearancePane: View {
     @AppStorage("menuStyle") var style = MenuStyle.live.rawValue
     @AppStorage("menuPercent") var percent = true
     @AppStorage("menuWatts") var watts = false
+    @AppStorage("menuStateColors") var colored = true
+    @Environment(\.colorScheme) private var scheme
     @AppStorage("popupFlow") var flow = true
     @AppStorage("popupSpecs") var specs = true
     @AppStorage("popupControls") var controls = true
@@ -84,7 +156,8 @@ struct AppearancePane: View {
                     Picker("图标样式", selection: $style) {
                         ForEach(MenuStyle.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
                     }.pickerStyle(.segmented)
-                    Toggle("显示电量百分比", isOn: $percent)
+                    Toggle("在电池内显示电量数字", isOn: $percent).disabled(style == MenuStyle.compact.rawValue)
+                    Toggle("用颜色区分供电状态", isOn: $colored)
                     Toggle("显示电池净功率", isOn: $watts)
                     Picker("状态刷新",selection:$interval) {
                         ForEach([3,5,10,20],id:\.self) { Text("\($0) 秒").tag($0) }
@@ -93,7 +166,9 @@ struct AppearancePane: View {
                     HStack {
                         ForEach([SupplyState.charging, .holding, .wiredDrain, .battery], id: \.self) { state in
                             VStack(spacing: 6) {
-                                Image(nsImage: StatusIcon.draw(level: 65, state: state, style: style, suffix: ""))
+                                Image(nsImage: StatusIcon.draw(level: 65, state: state, style: style, showPercent: percent,
+                                                               colored: colored, dark: scheme == .dark))
+                                    .renderingMode(colored ? .original : .template)
                                 Text(state.rawValue).font(.caption)
                             }.frame(maxWidth: .infinity)
                         }
