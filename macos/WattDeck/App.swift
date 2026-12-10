@@ -1,7 +1,25 @@
 import SwiftUI
 
+private extension UserDefaults {
+    @objc dynamic var showDockIcon: Bool { bool(forKey: "showDockIcon") }
+}
+
+final class WattDeckAppDelegate: NSObject, NSApplicationDelegate {
+    private var dockPreference: NSKeyValueObservation?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        dockPreference = UserDefaults.standard.observe(\.showDockIcon, options: [.initial, .new]) { _, _ in
+            Task { @MainActor in
+                let policy: NSApplication.ActivationPolicy = UserDefaults.standard.showDockIcon ? .regular : .accessory
+                if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+            }
+        }
+    }
+}
+
 @main
 struct WattDeckApp: App {
+    @NSApplicationDelegateAdaptor(WattDeckAppDelegate.self) private var appDelegate
     @StateObject private var monitor = Monitor()
     var body: some Scene {
         Window("WattDeck", id: "dashboard") {

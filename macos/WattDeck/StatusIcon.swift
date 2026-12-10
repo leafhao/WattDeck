@@ -138,6 +138,7 @@ enum PopupWidget: String, CaseIterable {
 }
 
 struct AppearancePane: View {
+    @AppStorage("showDockIcon") private var showDockIcon = false
     @ObservedObject var monitor: Monitor
     @AppStorage("menuStyle") var style = MenuStyle.live.rawValue
     @AppStorage("menuPercent") var percent = true
@@ -151,6 +152,10 @@ struct AppearancePane: View {
     @AppStorage("samplingSeconds") var interval = 5
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            GroupBox("Dock") {
+                Toggle("在 Dock 中显示 WattDeck", isOn: $showDockIcon)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            }
             GroupBox("菜单栏") {
                 VStack(alignment: .leading, spacing: 12) {
                     LabeledContent("当前效果") { MenuIconView(monitor: monitor) }
