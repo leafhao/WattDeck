@@ -44,11 +44,15 @@ struct ChargeControls: View {
                 Spacer()
                 Text("\(Int(upper))%").font(.title3.monospacedDigit())
             }
-            if let values = c?.capabilities.supportedLimits, !values.isEmpty {
-                Picker("上限", selection: $upper) {
-                    ForEach(Array(Set(values + [100])).sorted(), id: \.self) { Text("\($0)%").tag(Double($0)) }
-                }.pickerStyle(.segmented).labelsHidden()
-            } else { Slider(value: $upper, in: 10...100, step: 1).accessibilityLabel("充电上限") }
+            let supported = c?.capabilities.supportedLimits ?? []
+            let limits = Array(Set(supported + [100])).sorted()
+            if supported.isEmpty || limits == Array(10...100) {
+                Slider(value: $upper, in: 10...100, step: 1).accessibilityLabel("充电上限")
+            } else {
+                Picker("充电上限", selection: $upper) {
+                    ForEach(limits, id: \.self) { Text("\($0)%").tag(Double($0)) }
+                }.pickerStyle(.menu).labelsHidden()
+            }
             if let c {
                 HStack {
                     Button("应用上限") { monitor.apply(["limit", String(Int(upper))]) }
