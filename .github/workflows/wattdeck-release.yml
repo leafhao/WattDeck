@@ -24,6 +24,7 @@ jobs:
         run: make wattdeck-dmg
       - name: Publish the installer and checksum
         env:
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
