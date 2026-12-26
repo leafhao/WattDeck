@@ -2,9 +2,19 @@
 
 # WattDeck
 
-WattDeck 是 Apple Silicon MacBook 的菜单栏电池管理 App。看一眼电池图标就能知道当前电量，以及 Mac 正在充电、接电保持还是使用电池。日常插电时可以设定充电上限，出门前可以点「一次充满」。
+WattDeck 是 MacBook 的菜单栏电池管理 App。看一眼电池图标就能知道当前电量，以及 Mac 正在充电、接电保持还是使用电池。日常插电时可以设定充电上限，出门前可以点「一次充满」。
 
 <img src="docs/assets/wattdeck-menu.png" width="350" height="110" alt="四种供电状态的电池图标在浅色、青色和深色菜单栏上的效果">
+
+## 下载与安装
+
+**[下载最新版 WattDeck.dmg](https://github.com/leafhao/WattDeck/releases/latest/download/WattDeck.dmg)** · [发行记录与 SHA-256 校验文件](https://github.com/leafhao/WattDeck/releases/latest)
+
+适用于 macOS 14 或更高版本。通用安装包包含 Apple Silicon 和 Intel 两种架构。Apple Silicon MacBook 支持监测和充电管理，Intel MacBook 提供电池监测。
+
+1. 打开 DMG，将 WattDeck 拖入 Applications（应用程序），然后从「应用程序」启动。
+2. 首次启动即可查看电池状态。本构建使用本地签名，未经 Apple 公证。如果系统阻止打开，请核对下载来源与校验值，参阅 [Apple 打开应用说明](https://support.apple.com/zh-cn/102445)。
+3. 如需控制充电，从「充电策略」选择「启用 WattDeck 充电控制」或「更新充电后台」，按系统提示授权。已有标准 batt 后台时，安装器会迁移配置并接管服务。通过「交还充电控制」可恢复原服务。
 
 ## 日常使用
 
@@ -19,7 +29,7 @@ WattDeck 是 Apple Silicon MacBook 的菜单栏电池管理 App。看一眼电�
 
 ## 从源码运行
 
-运行环境为 Apple Silicon MacBook 和 macOS 14 或更高版本。构建需要完整的 Xcode（含命令行工具）及 Go 1.24.5 或更高版本。
+构建需要完整的 Xcode（含命令行工具）及 Go 1.24.5 或更高版本。
 
 ```sh
 git clone https://github.com/leafhao/WattDeck.git
@@ -28,7 +38,7 @@ make wattdeck
 open bin/WattDeck.app
 ```
 
-首次打开即可查看电量和功率。需要管理充电时，将构建好的 WattDeck.app 放进「应用程序」，从那里打开，在「充电策略」选择「启用 WattDeck 充电控制」，按 macOS 安装器提示授权。若已有标准 batt 后台，安装器会迁移配置并接管服务，之后可在同一页面选择「交还充电控制」。[设计与后台接管说明](docs/wattdeck-design.md)
+执行 `make wattdeck-dmg` 会构建通用 App、挂载验证镜像，并将 DMG 和校验文件写入 `bin/release/`。每次推送到默认分支 `wattdeck` 都会触发 [自动发布](.github/workflows/wattdeck-release.yml)，版本号与提交短哈希共同标识构建。[设计与后台接管说明](docs/wattdeck-design.md)
 
 ## 来源与许可
 

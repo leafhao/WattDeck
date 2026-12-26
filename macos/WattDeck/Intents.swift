@@ -1,12 +1,20 @@
 import AppIntents
 import Foundation
 
+private func runChargeCommand(_ arguments: [String]) throws {
+    #if arch(arm64)
+    _ = try SystemCommand.run(ControlStatus.engine, arguments)
+    #else
+    throw SystemCommand.Failure(errorDescription: "充电控制需要 Apple Silicon MacBook。")
+    #endif
+}
+
 struct SetChargeLimitIntent: AppIntent {
     static let title: LocalizedStringResource = "设置 WattDeck 充电上限"
     @Parameter(title: "充电上限（%）") var percent: Int
     func perform() async throws -> some IntentResult {
         guard (10...100).contains(percent) else { throw SystemCommand.Failure(errorDescription:"请输入 10 至 100 的整数。") }
-        _ = try SystemCommand.run(ControlStatus.engine, ["limit",String(percent)])
+        try runChargeCommand(["limit",String(percent)])
         return .result()
     }
 }
@@ -14,7 +22,7 @@ struct SetChargeLimitIntent: AppIntent {
 struct TopUpIntent: AppIntent {
     static let title: LocalizedStringResource = "WattDeck 一次充满"
     func perform() async throws -> some IntentResult {
-        _ = try SystemCommand.run(ControlStatus.engine, ["charge","full"])
+        try runChargeCommand(["charge","full"])
         return .result()
     }
 }
@@ -22,7 +30,7 @@ struct TopUpIntent: AppIntent {
 struct CancelTopUpIntent: AppIntent {
     static let title: LocalizedStringResource = "WattDeck 恢复日常限额"
     func perform() async throws -> some IntentResult {
-        _ = try SystemCommand.run(ControlStatus.engine, ["charge","cancel"])
+        try runChargeCommand(["charge","cancel"])
         return .result()
     }
 }

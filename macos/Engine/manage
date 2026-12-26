@@ -38,7 +38,12 @@ restore)
     restore_original
     clear_markers
     exit 0 ;;
-install) ;;
+install)
+    if [ "$(uname -m)" != arm64 ]; then
+        echo "WattDeck charging control requires Apple Silicon." >&2
+        exit 1
+    fi
+    ;;
 *) exit 2 ;;
 esac
 if running "$old" && [ ! -f "$oldplist" ]; then

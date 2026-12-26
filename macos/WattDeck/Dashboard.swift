@@ -13,6 +13,13 @@ func wattText(_ value: Double?) -> String {
 
 private enum Page: String, CaseIterable {
     case overview = "电池总览", history = "历史记录", policy = "充电策略", energy = "电源与能耗", automation = "自动化", appearance = "外观"
+    static var available: [Page] {
+        #if arch(x86_64)
+        return [.overview, .history, .energy, .appearance]
+        #else
+        return allCases
+        #endif
+    }
     var icon: String {
         switch self {
         case .overview: return "bolt.batteryblock"
@@ -34,7 +41,7 @@ struct Dashboard: View {
                 Label("WattDeck", systemImage: "bolt.fill")
                     .font(.system(size: 21, weight: .bold, design: .rounded))
                     .padding(.bottom, 24)
-                ForEach(Page.allCases, id: \.self) { item in
+                ForEach(Page.available, id: \.self) { item in
                     Button {
                         page = item
                     } label: {
@@ -72,7 +79,9 @@ struct Dashboard: View {
                             Metric(name: "充放电循环", icon: "arrow.triangle.2.circlepath", value: cycles)
                         }
                         GroupBox("实时电力流向") { FlowView(reading: monitor.reading) }
+                        #if arch(arm64)
                         GroupBox { ChargeControls(monitor: monitor, compact: true).padding(8) }
+                        #endif
                         Trend(monitor: monitor, detailed: false)
                     case .history:
                         Trend(monitor: monitor, detailed: true)

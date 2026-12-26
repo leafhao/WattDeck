@@ -47,3 +47,7 @@ dmg: app
 .PHONY: wattdeck
 wattdeck:
 	bash build/wattdeck.sh
+
+.PHONY: wattdeck-dmg
+wattdeck-dmg: wattdeck
+	bash build/wattdeck-dmg.sh

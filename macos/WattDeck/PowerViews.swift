@@ -139,7 +139,10 @@ struct ChargeControls: View {
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     Divider()
-                    Button("交还充电控制…") { monitor.openInstaller("restore") }
+                    HStack {
+                        Button("更新充电后台…") { monitor.openInstaller("install") }
+                        Button("交还充电控制…") { monitor.openInstaller("restore") }
+                    }
                 }
             } else {
                 if !compact {

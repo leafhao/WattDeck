@@ -148,7 +148,12 @@ enum PopupWidget: String, CaseIterable {
     static let initial = "电力流向,电池规格,充电控制"
     static func order(_ stored: String) -> [Self] {
         let items = stored.split(separator:",").compactMap { Self(rawValue:String($0)) }
-        return items.count == allCases.count && Set(items).count == items.count ? items : allCases
+        let ordered = items.count == allCases.count && Set(items).count == items.count ? items : allCases
+        #if arch(x86_64)
+        return ordered.filter { $0 != .charge }
+        #else
+        return ordered
+        #endif
     }
 }
 
@@ -256,6 +261,9 @@ struct AppearancePane: View {
     private func move(_ i: Int, _ delta: Int) {
         var items = PopupWidget.order(order)
         items.swapAt(i,i + delta)
+        #if arch(x86_64)
+        items.append(.charge)
+        #endif
         order = items.map(\.rawValue).joined(separator:",")
     }
 }

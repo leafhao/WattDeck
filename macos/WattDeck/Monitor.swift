@@ -26,7 +26,7 @@ struct PreviousSettings: Decodable {
 struct Reading: Decodable {
     let battery: BatteryReading
     var percent: Int?
-    let plugged: Bool?
+    var plugged: Bool?
     let previous: PreviousSettings?
     let configError: Bool
     let control: ControlStatus?
@@ -66,6 +66,9 @@ struct Reading: Decodable {
             defer { IOObjectRelease(entry) }
             func number(_ name: String) -> Double? {
                 (IORegistryEntryCreateCFProperty(entry, name as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber)?.doubleValue
+            }
+            if reading.plugged == nil, let connected = number("ExternalConnected") {
+                reading.plugged = connected != 0
             }
             let details = IORegistryEntryCreateCFProperty(entry, "BatteryData" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any]
             let remaining = number("AppleRawCurrentCapacity") ?? (details?["RemainingCapacity"] as? NSNumber)?.doubleValue

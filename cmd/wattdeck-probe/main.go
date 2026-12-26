@@ -8,6 +8,7 @@ import (
 	"github.com/charlie0129/batt/pkg/client"
 	"github.com/charlie0129/batt/pkg/compatibility"
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/charlie0129/batt/pkg/config"
@@ -66,12 +67,17 @@ type report struct {
 }
 
 func snapshot(path string) (report, error) {
-	result := report{Control: readControl()}
+	var result report
 	battery, err := daemon.ReadBatterySnapshot()
 	if err != nil {
 		return result, err
 	}
 	result.Battery = battery
+	// Intel has different, unverified SMC keys. Only use IOKit there.
+	if runtime.GOARCH != "arm64" {
+		return result, nil
+	}
+	result.Control = readControl()
 	conn := smc.New()
 	if err := conn.Open(); err == nil {
 		defer conn.Close()
